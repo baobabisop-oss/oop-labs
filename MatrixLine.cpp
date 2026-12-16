@@ -1,21 +1,19 @@
 #include "MatrixLine.h"
 #include "ConsoleUtils.h"
 
-MatrixLine::MatrixLine(int length, bool epilepsy, int width, int height)
-    : maxLength(length), epilepsyMode(epilepsy) {
-    reset(width, height);
+MatrixLine::MatrixLine(int speed, int length, bool epilepsy, int width, int height)
+    : maxLength(length), epilepsyMode(epilepsy), screenWidth(width), headX(0) {
+    stepIntervalMs = 1000 / speed;
+    yPos = ConsoleUtils::getRandomInt(0, height - 2);
+    lastStepTime = std::chrono::steady_clock::now() - std::chrono::milliseconds(stepIntervalMs);
 }
 
-void MatrixLine::reset(int width, int height) {
-    for (const auto& ch : body) {
-        if (ch->getX() >= 0 && ch->getX() < screenWidth) {
-            ch->erase();
-        }
+void MatrixLine::update(std::chrono::steady_clock::time_point currentTime) {
+    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - lastStepTime).count();
+    if (elapsed >= stepIntervalMs && !isFinished()) {
+        step();
+        lastStepTime = currentTime;
     }
-    body.clear();
-    screenWidth = width;
-    yPos = ConsoleUtils::getRandomInt(0, height - 2);
-    headX = 0;
 }
 
 void MatrixLine::step() {

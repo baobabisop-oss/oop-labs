@@ -2,6 +2,7 @@
 #include "MatrixChar.h"
 #include <deque>
 #include <memory>
+#include <chrono>
 
 class MatrixLine {
 private:
@@ -10,11 +11,14 @@ private:
     int screenWidth;
     int yPos;
     int headX;
+    int stepIntervalMs;
+    std::chrono::steady_clock::time_point lastStepTime;
     std::deque<std::unique_ptr<MatrixChar>> body;
 
-public:
-    MatrixLine(int length, bool epilepsy, int width, int height);
-    void reset(int width, int height);
     void step();
+
+public:
+    MatrixLine(int speed, int length, bool epilepsy, int width, int height);
+    void update(std::chrono::steady_clock::time_point currentTime);
     bool isFinished() const;
 };

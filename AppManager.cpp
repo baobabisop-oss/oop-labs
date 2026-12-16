@@ -1,30 +1,33 @@
 #include "AppManager.h"
 #include "ConsoleUtils.h"
-#include "MatrixLine.h"
 #include <iostream>
 #include <limits>
-#include <memory>
 #include <cctype>
+#include <algorithm>
+#include <chrono>
 
-AppManager::AppManager() : speed(10), length(10), epilepsyMode(false) {}
+AppManager::AppManager() : frequency(3), speed(10), length(10), epilepsyMode(false) {}
 
 void AppManager::printHelp() const {
-    std::cout << "Использование: matrix.exe [скорость] [длина] [режим_эпилепсии]\n\n"
+    std::cout << "Использование: matrix.exe [частота] [скорость] [длина] [режим_эпилепсии]\n\n"
               << "Параметры:\n"
+              << "  частота           Целое число от 1 до 30 (линий в секунду)\n"
               << "  скорость          Целое число от 1 до 30 (символов в секунду)\n"
               << "  длина             Целое число от 1 до 30 (символов)\n"
               << "  режим_эпилепсии   Y (включить) или N (выключить)\n\n"
               << "Пример запуска:\n"
-              << "  matrix.exe 23 8 Y\n\n"
+              << "  matrix.exe 3 23 8 Y\n\n"
               << "Запуск без параметров открывает интерактивный режим.\n";
 }
 
-bool AppManager::validateParams(int spd, int len, char epi) {
+bool AppManager::validateParams(int freq, int spd, int len, char epi) {
     char upperEpi = static_cast<char>(std::toupper(static_cast<unsigned char>(epi)));
+    if (freq < 1 || freq > 30) return false;
     if (spd < 1 || spd > 30) return false;
     if (len < 1 || len > 30) return false;
     if (upperEpi != 'Y' && upperEpi != 'N') return false;
 
+    frequency = freq;
     speed = spd;
     length = len;
     epilepsyMode = (upperEpi == 'Y');
@@ -40,13 +43,14 @@ bool AppManager::parseCLI(int argc, char* argv[]) {
         }
     }
 
-    if (argc == 4) {
+    if (argc == 5) {
         try {
-            int spd = std::stoi(argv[1]);
-            int len = std::stoi(argv[2]);
-            std::string epiStr = argv[3];
+            int freq = std::stoi(argv[1]);
+            int spd = std::stoi(argv[2]);
+            int len = std::stoi(argv[3]);
+            std::string epiStr = argv[4];
 
-            if (epiStr.length() == 1 && validateParams(spd, len, epiStr[0])) {
+            if (epiStr.length() == 1 && validateParams(freq, spd, len, epiStr[0])) {
                 return true;
             }
         } catch (...) {
@@ -59,6 +63,16 @@ bool AppManager::parseCLI(int argc, char* argv[]) {
 }
 
 void AppManager::runInteractiveInput() {
+    while (true) {
+        std::cout << "Введите частоту появления линий (1 - 30): ";
+        if (std::cin >> frequency && frequency >= 1 && frequency <= 30) {
+            break;
+        }
+        std::cout << "Ошибка! Введите целое число от 1 до 30.\n";
+        std::cin.clear();
+        std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
+    }
+
     while (true) {
         std::cout << "Введите скорость линий (1 - 30): ";
         if (std::cin >> speed && speed >= 1 && speed <= 30) {
@@ -95,6 +109,18 @@ void AppManager::runInteractiveInput() {
     }
 }
 
+void AppManager::generateSpawnSchedule() {
+    spawnSchedule.clear();
+    std::vector<int> times(frequency);
+    for (int i = 0; i < frequency; ++i) {
+        times[i] = ConsoleUtils::getRandomInt(0, 1000);
+    }
+    std::sort(times.begin(), times.end());
+    for (int t : times) {
+        spawnSchedule.push_back(t);
+    }
+}
+
 int AppManager::run(int argc, char* argv[]) {
     if (argc > 1) {
         if (!parseCLI(argc, argv)) {
@@ -107,20 +133,45 @@ int AppManager::run(int argc, char* argv[]) {
     ConsoleUtils::clearScreen();
     ConsoleUtils::initConsole();
 
-    int width = ConsoleUtils::getConsoleWidth();
-    int height = ConsoleUtils::getConsoleHeight();
-    int delayMs = 1000 / speed;
-
-    auto line = std::make_unique<MatrixLine>(length, epilepsyMode, width, height);
+    auto secondStart = std::chrono::steady_clock::now();
+    generateSpawnSchedule();
 
     while (true) {
-        line->step();
-        if (line->isFinished()) {
-            width = ConsoleUtils::getConsoleWidth();
-            height = ConsoleUtils::getConsoleHeight();
-            line->reset(width, height);
+        auto now = std::chrono::steady_clock::now();
+        auto elapsedInSecond = std::chrono::duration_cast<std::chrono::milliseconds>(now - secondStart).count();
+
+        if (elapsedInSecond >= 1000) {
+            while (!spawnSchedule.empty()) {
+                int w = ConsoleUtils::getConsoleWidth();
+                int h = ConsoleUtils::getConsoleHeight();
+                activeLines.push_back(std::make_unique<MatrixLine>(speed, length, epilepsyMode, w, h));
+                spawnSchedule.pop_front();
+            }
+            secondStart = now;
+            elapsedInSecond = 0;
+            generateSpawnSchedule();
         }
-        ConsoleUtils::sleepMs(delayMs);
+
+        while (!spawnSchedule.empty() && elapsedInSecond >= spawnSchedule.front()) {
+            int w = ConsoleUtils::getConsoleWidth();
+            int h = ConsoleUtils::getConsoleHeight();
+            activeLines.push_back(std::make_unique<MatrixLine>(speed, length, epilepsyMode, w, h));
+            spawnSchedule.pop_front();
+        }
+
+        for (auto& line : activeLines) {
+            line->update(now);
+        }
+
+        activeLines.erase(
+            std::remove_if(activeLines.begin(), activeLines.end(),
+                [](const std::unique_ptr<MatrixLine>& line) {
+                    return line->isFinished();
+                }),
+            activeLines.end()
+        );
+
+        ConsoleUtils::sleepMs(5);
     }
 
     return 0;

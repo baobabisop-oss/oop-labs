@@ -1,16 +1,25 @@
 #pragma once
+#include "MatrixLine.h"
 #include <string>
+#include <vector>
+#include <deque>
+#include <memory>
 
 class AppManager {
 private:
+    int frequency;
     int speed;
     int length;
     bool epilepsyMode;
 
+    std::vector<std::unique_ptr<MatrixLine>> activeLines;
+    std::deque<int> spawnSchedule;
+
     void printHelp() const;
     bool parseCLI(int argc, char* argv[]);
     void runInteractiveInput();
-    bool validateParams(int spd, int len, char epi);
+    bool validateParams(int freq, int spd, int len, char epi);
+    void generateSpawnSchedule();
 
 public:
     AppManager();
