@@ -1,36 +1,49 @@
 #include "AppManager.h"
 #include "ConsoleUtils.h"
+#include "MatrixLine.h"
+#include "Explosion.h"
 #include <iostream>
 #include <limits>
 #include <cctype>
 #include <algorithm>
 #include <chrono>
 
-AppManager::AppManager() : frequency(3), speed(10), length(10), epilepsyMode(false) {}
+AppManager::AppManager()
+    : frequency(3), speed(10), length(10), epilepsyMode(false),
+      explosionProb(50), minRadius(1), maxRadius(3) {}
 
 void AppManager::printHelp() const {
-    std::cout << "Использование: matrix.exe [частота] [скорость] [длина] [режим_эпилепсии]\n\n"
+    std::cout << "Использование: matrix.exe [частота] [скорость] [длина] [эпилепсия] [вероятность] [мин_радиус] [макс_радиус]\n\n"
               << "Параметры:\n"
-              << "  частота           Целое число от 1 до 30 (линий в секунду)\n"
-              << "  скорость          Целое число от 1 до 30 (символов в секунду)\n"
-              << "  длина             Целое число от 1 до 30 (символов)\n"
-              << "  режим_эпилепсии   Y (включить) или N (выключить)\n\n"
+              << "  частота        Целое число от 1 до 30 (линий в секунду)\n"
+              << "  скорость       Целое число от 1 до 30 (символов в секунду)\n"
+              << "  длина          Целое число от 1 до 30 (символов)\n"
+              << "  эпилепсия      Y (включить) или N (выключить)\n"
+              << "  вероятность    Целое число от 1 до 1000 (вероятность взрыва на каждом шаге)\n"
+              << "  мин_радиус     Целое число от 1 до 10 (минимальный радиус взрыва)\n"
+              << "  макс_радиус    Целое число от мин_радиус до 10 (максимальный радиус взрыва)\n\n"
               << "Пример запуска:\n"
-              << "  matrix.exe 3 23 8 Y\n\n"
+              << "  matrix.exe 3 23 8 Y 100 1 4\n\n"
               << "Запуск без параметров открывает интерактивный режим.\n";
 }
 
-bool AppManager::validateParams(int freq, int spd, int len, char epi) {
+bool AppManager::validateParams(int freq, int spd, int len, char epi, int prob, int minR, int maxR) {
     char upperEpi = static_cast<char>(std::toupper(static_cast<unsigned char>(epi)));
     if (freq < 1 || freq > 30) return false;
     if (spd < 1 || spd > 30) return false;
     if (len < 1 || len > 30) return false;
     if (upperEpi != 'Y' && upperEpi != 'N') return false;
+    if (prob < 1 || prob > 1000) return false;
+    if (minR < 1 || minR > 10) return false;
+    if (maxR < minR || maxR > 10) return false;
 
     frequency = freq;
     speed = spd;
     length = len;
     epilepsyMode = (upperEpi == 'Y');
+    explosionProb = prob;
+    minRadius = minR;
+    maxRadius = maxR;
     return true;
 }
 
@@ -43,14 +56,17 @@ bool AppManager::parseCLI(int argc, char* argv[]) {
         }
     }
 
-    if (argc == 5) {
+    if (argc == 8) {
         try {
             int freq = std::stoi(argv[1]);
             int spd = std::stoi(argv[2]);
             int len = std::stoi(argv[3]);
             std::string epiStr = argv[4];
+            int prob = std::stoi(argv[5]);
+            int minR = std::stoi(argv[6]);
+            int maxR = std::stoi(argv[7]);
 
-            if (epiStr.length() == 1 && validateParams(freq, spd, len, epiStr[0])) {
+            if (epiStr.length() == 1 && validateParams(freq, spd, len, epiStr[0], prob, minR, maxR)) {
                 return true;
             }
         } catch (...) {
@@ -65,9 +81,7 @@ bool AppManager::parseCLI(int argc, char* argv[]) {
 void AppManager::runInteractiveInput() {
     while (true) {
         std::cout << "Введите частоту появления линий (1 - 30): ";
-        if (std::cin >> frequency && frequency >= 1 && frequency <= 30) {
-            break;
-        }
+        if (std::cin >> frequency && frequency >= 1 && frequency <= 30) break;
         std::cout << "Ошибка! Введите целое число от 1 до 30.\n";
         std::cin.clear();
         std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
@@ -75,9 +89,7 @@ void AppManager::runInteractiveInput() {
 
     while (true) {
         std::cout << "Введите скорость линий (1 - 30): ";
-        if (std::cin >> speed && speed >= 1 && speed <= 30) {
-            break;
-        }
+        if (std::cin >> speed && speed >= 1 && speed <= 30) break;
         std::cout << "Ошибка! Введите целое число от 1 до 30.\n";
         std::cin.clear();
         std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
@@ -85,9 +97,7 @@ void AppManager::runInteractiveInput() {
 
     while (true) {
         std::cout << "Введите длину линий (1 - 30): ";
-        if (std::cin >> length && length >= 1 && length <= 30) {
-            break;
-        }
+        if (std::cin >> length && length >= 1 && length <= 30) break;
         std::cout << "Ошибка! Введите целое число от 1 до 30.\n";
         std::cin.clear();
         std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
@@ -104,6 +114,30 @@ void AppManager::runInteractiveInput() {
             }
         }
         std::cout << "Ошибка! Введите Y или N.\n";
+        std::cin.clear();
+        std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
+    }
+
+    while (true) {
+        std::cout << "Введите вероятность взрыва (1 - 1000): ";
+        if (std::cin >> explosionProb && explosionProb >= 1 && explosionProb <= 1000) break;
+        std::cout << "Ошибка! Введите целое число от 1 до 1000.\n";
+        std::cin.clear();
+        std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
+    }
+
+    while (true) {
+        std::cout << "Введите минимальный радиус взрыва (1 - 10): ";
+        if (std::cin >> minRadius && minRadius >= 1 && minRadius <= 10) break;
+        std::cout << "Ошибка! Введите целое число от 1 до 10.\n";
+        std::cin.clear();
+        std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
+    }
+
+    while (true) {
+        std::cout << "Введите максимальный радиус взрыва (" << minRadius << " - 10): ";
+        if (std::cin >> maxRadius && maxRadius >= minRadius && maxRadius <= 10) break;
+        std::cout << "Ошибка! Введите целое число от " << minRadius << " до 10.\n";
         std::cin.clear();
         std::cin.ignore((std::numeric_limits<std::streamsize>::max)(), '\n');
     }
@@ -144,7 +178,7 @@ int AppManager::run(int argc, char* argv[]) {
             while (!spawnSchedule.empty()) {
                 int w = ConsoleUtils::getConsoleWidth();
                 int h = ConsoleUtils::getConsoleHeight();
-                activeLines.push_back(std::make_unique<MatrixLine>(speed, length, epilepsyMode, w, h));
+                figures.push_back(std::make_unique<MatrixLine>(speed, length, epilepsyMode, explosionProb, w, h));
                 spawnSchedule.pop_front();
             }
             secondStart = now;
@@ -155,20 +189,36 @@ int AppManager::run(int argc, char* argv[]) {
         while (!spawnSchedule.empty() && elapsedInSecond >= spawnSchedule.front()) {
             int w = ConsoleUtils::getConsoleWidth();
             int h = ConsoleUtils::getConsoleHeight();
-            activeLines.push_back(std::make_unique<MatrixLine>(speed, length, epilepsyMode, w, h));
+            figures.push_back(std::make_unique<MatrixLine>(speed, length, epilepsyMode, explosionProb, w, h));
             spawnSchedule.pop_front();
         }
 
-        for (auto& line : activeLines) {
-            line->update(now);
+        std::vector<std::unique_ptr<Figure>> newExplosions;
+
+        for (auto& fig : figures) {
+            fig->update(now);
+
+            if (auto* line = dynamic_cast<MatrixLine*>(fig.get())) {
+                int expX, expY;
+                if (line->consumeExplosion(expX, expY)) {
+                    int w = ConsoleUtils::getConsoleWidth();
+                    int h = ConsoleUtils::getConsoleHeight();
+                    int radius = ConsoleUtils::getRandomInt(minRadius, maxRadius);
+                    newExplosions.push_back(std::make_unique<Explosion>(expX, expY, radius, w, h));
+                }
+            }
         }
 
-        activeLines.erase(
-            std::remove_if(activeLines.begin(), activeLines.end(),
-                [](const std::unique_ptr<MatrixLine>& line) {
-                    return line->isFinished();
+        for (auto& exp : newExplosions) {
+            figures.push_back(std::move(exp));
+        }
+
+        figures.erase(
+            std::remove_if(figures.begin(), figures.end(),
+                [](const std::unique_ptr<Figure>& fig) {
+                    return fig->isFinished();
                 }),
-            activeLines.end()
+            figures.end()
         );
 
         ConsoleUtils::sleepMs(5);

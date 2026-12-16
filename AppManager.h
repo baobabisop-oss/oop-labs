@@ -1,5 +1,5 @@
 #pragma once
-#include "MatrixLine.h"
+#include "Figure.h"
 #include <string>
 #include <vector>
 #include <deque>
@@ -11,14 +11,17 @@ private:
     int speed;
     int length;
     bool epilepsyMode;
+    int explosionProb;
+    int minRadius;
+    int maxRadius;
 
-    std::vector<std::unique_ptr<MatrixLine>> activeLines;
+    std::vector<std::unique_ptr<Figure>> figures;
     std::deque<int> spawnSchedule;
 
     void printHelp() const;
     bool parseCLI(int argc, char* argv[]);
     void runInteractiveInput();
-    bool validateParams(int freq, int spd, int len, char epi);
+    bool validateParams(int freq, int spd, int len, char epi, int prob, int minR, int maxR);
     void generateSpawnSchedule();
 
 public:
